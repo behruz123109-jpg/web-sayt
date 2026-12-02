@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://uzbtools.uz/sitemap.xml
