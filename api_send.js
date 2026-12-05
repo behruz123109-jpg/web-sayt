@@ -30,6 +30,12 @@ export default async function handler(req, res) {
     try {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
 
+      if (body.action === "admin_login") {
+        const expected = process.env.ADMIN_PIN || "2026";
+        const ok = String(body.pin || "") === String(expected);
+        return res.status(200).json({ ok });
+      }
+
       if (body.action === "feedback") {
         const text = String(body.text || "").trim();
         if (!text) return res.status(400).json({ ok: false });
@@ -51,19 +57,54 @@ export default async function handler(req, res) {
       if (body.action === "ai") {
         const key = process.env.GEMINI_API_KEY;
         if (!key) return res.status(200).json({ ok: true, mode: "internal" });
-        const r = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${key}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: String(body.prompt || "") }] }],
-            }),
-          }
-        );
-        const d = await r.json();
-        const reply = d?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        return res.status(200).json({ ok: true, mode: "gemini", reply });
+
+        const parts = [];
+        if (body.mode === "food") {
+          parts.push({
+            text:
+              "Sen O‘zbekiston taomlari va ovqatlanish bo‘yicha mutaxassissan. Rasmdagi yoki nomdagi taomni tahlil qilib FAQAT JSON qaytar: " +
+              '{"name":"Taom nomi","portion":"1 porsiya","kcal":number,"p":number,"f":number,"c":number,"add":"Yoniga nima qo‘shish va qancha yeyish bo‘yicha qisqa tavsiya"}. ' +
+              (body.prompt ? `Izoh: ${body.prompt}` : ""),
+          });
+        } else if (body.mode === "ocr") {
+          parts.push({
+            text: "Rasmdagi barcha matnni (o‘zbekcha lotin yoki kirill bo‘lsa ham) xatosiz, asl holicha matn ko‘rinishida chiqarib ber. Ortiqcha izoh yozma.",
+          });
+        } else {
+          parts.push({
+            text:
+              "Sen KundalikTools portalining kuchli o‘zbek tilidagi AI yordamchisisan. Hujjat yozish (O‘z DSt), moliya/soliq (QQS 12%, JShODS), dasturlash, tarjima, sog‘lom turmush va rasm tahlili (agar rasm yuborilgan bo‘lsa) bo‘yicha aniq, amaliy va tushunarli javob ber.\nSavol: " +
+              String(body.prompt || "Ushbu rasmni tahlil qilib tushuntirib ber."),
+          });
+        }
+
+        if (body.imageBase64) {
+          parts.push({
+            inlineData: { mimeType: body.mimeType || "image/jpeg", data: body.imageBase64 },
+          });
+        }
+
+        const payload = {
+          contents: [{ role: "user", parts }],
+          ...(body.mode === "food" ? { generationConfig: { responseMimeType: "application/json" } } : {}),
+        };
+
+        const models = ["gemini-2.0-flash", "gemini-1.5-flash"];
+        for (const model of models) {
+          const r = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            }
+          );
+          if (!r.ok) continue;
+          const d = await r.json();
+          const reply = d?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          if (reply) return res.status(200).json({ ok: true, mode: "gemini", reply });
+        }
+        return res.status(200).json({ ok: true, mode: "internal" });
       }
 
       return res.status(400).json({ ok: false });
