@@ -1,9 +1,0 @@
-{
-  "name": "KundalikTools",
-  "short_name": "KundalikTools",
-  "description": "O‘zbekiston uchun bepul onlayn kalkulyatorlar va vositalar portali",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#059669"
-}
